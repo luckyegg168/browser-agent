@@ -52,13 +52,31 @@ function processAlive(pid) {
   }
 }
 
+// Hard cap for every RPC round-trip. Without it, a hung page.goto / CDP call
+// inside the daemon would leave the CLI (and any opencode/bash caller) blocked
+// indefinitely. 90s covers the daemon's own 45s page-load budget plus browser
+// launch time, then fails fast with an actionable message.
+const RPC_TIMEOUT_MS = 90_000;
+
 async function rpc(method, params = {}) {
   const info = await ensureDaemon();
-  const res = await fetch(rpcUrl(info.port), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${info.token}` },
-    body: JSON.stringify({ id: 1, method, params }),
-  });
+  let res;
+  try {
+    res = await fetch(rpcUrl(info.port), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${info.token}` },
+      body: JSON.stringify({ id: 1, method, params }),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new Error(
+        `${method}: daemon did not respond within ${RPC_TIMEOUT_MS / 1000}s (browser/page may be hung). ` +
+        'Recovery: `browser-agent daemon stop` then `browser-agent daemon start`, and retry.'
+      );
+    }
+    throw new Error(`${method}: request failed: ${err.message}`);
+  }
   const json = await res.json();
   if (json.error) throw new Error(`${method}: ${json.error}`);
   return json.result;
