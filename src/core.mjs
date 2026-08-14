@@ -185,6 +185,7 @@ export class BrowserCore {
     this.browser = null;
     this.context = null;
     this.browserInfo = null;
+    this.external = false;
   }
 
   get page() {
@@ -195,6 +196,21 @@ export class BrowserCore {
 
   async start() {
     if (this.context) return;
+    // External-Chrome mode: connectOverCDP instead of launchPersistentContext.
+    // launchPersistentContext's --remote-debugging-pipe can stall indefinitely
+    // against heavy real user profiles on newer Chrome builds; a manually
+    // started Chrome (--remote-debugging-port) + connectOverCDP avoids that and
+    // keeps the user's browser window alive (daemon only detaches on close).
+    const cdpUrl = process.env.BROWSER_AGENT_CDP_URL;
+    if (cdpUrl) {
+      const browser = await chromium.connectOverCDP(cdpUrl);
+      const contexts = browser.contexts();
+      this.context = contexts[0] ?? (await browser.newContext());
+      this.browser = browser;
+      this.browserInfo = { name: 'chrome', executablePath: process.env.BROWSER_AGENT_EXECUTABLE_PATH || null };
+      this.external = true;
+      return;
+    }
     const browserInfo = resolveBrowser();
     // Use a per-browser profile so Chrome/Brave/Edge never share a user data dir.
     if (!this.profileDir) this.profileDir = defaultProfileDir(browserInfo.name);
@@ -225,6 +241,15 @@ export class BrowserCore {
 
   async close() {
     if (this.context) {
+      if (this.external) {
+        // External Chrome: detach only; the user's browser window stays open.
+        await this.browser?.close().catch(() => {});
+        this.context = null;
+        this.browser = null;
+        this.browserInfo = null;
+        this.external = false;
+        return;
+      }
       await this.context.close().catch(() => {});
       this.context = null;
       this.browser = null;
@@ -236,6 +261,7 @@ export class BrowserCore {
     const pages = this.context ? this.context.pages() : [];
     return {
       running: !!this.context,
+      mode: this.external ? 'external-cdp' : 'persistent-context',
       browser: this.browserInfo ? this.browserInfo.name : (process.env.BROWSER_AGENT_BROWSER || 'auto'),
       executablePath: this.browserInfo ? this.browserInfo.executablePath : null,
       pageCount: pages.length,
