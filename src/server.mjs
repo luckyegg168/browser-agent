@@ -20,6 +20,7 @@ import { BrowserCore } from './core.mjs';
 const IDLE_MS = Number(process.env.BROWSER_AGENT_IDLE_MS ?? 15 * 60 * 1000);
 
 function stateDir() {
+  if (process.env.BROWSER_AGENT_STATE_DIR) return process.env.BROWSER_AGENT_STATE_DIR;
   const base = process.platform === 'win32' && process.env.LOCALAPPDATA
     ? process.env.LOCALAPPDATA
     : path.join(os.homedir(), '.local', 'share');

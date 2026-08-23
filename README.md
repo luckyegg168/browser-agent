@@ -21,14 +21,15 @@ browser-agent/
 
 1. **Filter before context**：snapshot 有 `--interactive-only` 與 `--max-chars` 上限，避免 MCP 式的 context pollution。
 2. **ARIA 語意定位**：`role=button name="Save"`、`text=`、`label=` 優先；`css=` 為最後手段（SPA 的 DOM/ID 頻繁變動）。
-3. **Session 持久化**：cookies/localStorage 存於 profile（`%LOCALAPPDATA%\browser-agent\profile`），跨命令保持登入。
+3. **Session 持久化**：cookies/localStorage 存於各瀏覽器的專用 profile（`%LOCALAPPDATA%\browser-agent\profiles\<browser>`），跨命令保持登入。
 4. **本機安全**：daemon 只 bind `127.0.0.1`，隨機 bearer token 防護，15 分鐘 idle 自動關閉（`BROWSER_AGENT_IDLE_MS=0` 停用）。
 5. **不疊加高權限工具**：使用時不要在同一 workflow 疊加 shell/filesystem 存取（見 SKILL.md 安全規則）。
 
 ## 安裝
 
 ```powershell
-cd D:\Research-Team-v3\browser-agent
+git clone https://github.com/luckyegg168/browser-agent.git
+cd browser-agent
 npm install
 ```
 
@@ -43,9 +44,23 @@ $env:BROWSER_AGENT_BROWSER = "brave"        # chrome | brave | edge
 $env:BROWSER_AGENT_EXECUTABLE_PATH = "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
 # 預設開真實視窗；要無頭執行：
 $env:BROWSER_AGENT_HEADLESS = "1"
+# 測試或多實例需要隔離 daemon 狀態時：
+$env:BROWSER_AGENT_STATE_DIR = "C:\path\to\isolated-state"
 ```
 
 確認偵測到的瀏覽器：`node src/cli.mjs browsers`
+
+### 登入並保存工作階段
+
+一般用法只要以可見模式開啟登入頁，接著在瀏覽器視窗中自行完成密碼與 2FA：
+
+```powershell
+node src/cli.mjs open https://example.com/login
+```
+
+登入 cookie 會保留在 browser-agent 的專用 profile；不要把密碼或驗證碼放進命令列。
+如需連接到一個保持開啟的 Chrome 視窗，依序執行
+`scripts\start-chrome-user.cmd` 與 `scripts\start-daemon-user-profile.cmd`。這些腳本會自動使用目前的 Windows 使用者路徑，且不會碰觸日常 Chrome profile。
 
 ## CLI 用法
 
@@ -70,7 +85,7 @@ daemon 會在第一次指令時自動背景啟動；全部指令皆可 pipe 再�
 "mcp": {
   "browser-agent": {
     "type": "local",
-    "command": ["node", "D:/Research-Team-v3/browser-agent/src/mcp-server.mjs"],
+    "command": ["node", "C:/path/to/browser-agent/src/mcp-server.mjs"],
     "enabled": true
   }
 }
@@ -89,7 +104,7 @@ browser_switch_page / browser_close`（14 個）。
 ## 驗證
 
 ```powershell
-npm test          # 18 項冒煙測試：CLI 全流程 + MCP initialize/tools/list/call
+npm test          # CLI 全流程 + 分頁切換 + MCP initialize/tools/list/call
 ```
 
 ## 場景分工（調查結論 C010）

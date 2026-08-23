@@ -22,9 +22,9 @@ metadata:
 
 ## 位置與前提
 
-- 工具：`D:\Research-Team-v3\browser-agent\`（Node.js >= 18，需先 `npm install`）。
+- 工具：本專案根目錄（Node.js >= 18，需先 `npm install`）。
 - 使用前先執行 `node src/cli.mjs status` 確認可用；第一次使用會自動啟動 daemon。
-- 也可以在任意 MCP client 註冊：`node D:\Research-Team-v3\browser-agent\src\mcp-server.mjs`（stdio）。
+- 也可以在任意 MCP client 註冊：`node <專案絕對路徑>\src\mcp-server.mjs`（stdio）。
 
 ## 何時用哪個
 

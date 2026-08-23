@@ -186,12 +186,15 @@ export class BrowserCore {
     this.context = null;
     this.browserInfo = null;
     this.external = false;
+    this.activePage = null;
   }
 
   get page() {
     if (!this.context) return null;
+    if (this.activePage && !this.activePage.isClosed()) return this.activePage;
     const pages = this.context.pages();
-    return pages.length ? pages[pages.length - 1] : null;
+    this.activePage = pages.length ? pages[pages.length - 1] : null;
+    return this.activePage;
   }
 
   async start() {
@@ -209,6 +212,7 @@ export class BrowserCore {
       this.browser = browser;
       this.browserInfo = { name: 'chrome', executablePath: process.env.BROWSER_AGENT_EXECUTABLE_PATH || null };
       this.external = true;
+      this.activePage = this.context.pages().at(-1) ?? null;
       return;
     }
     const browserInfo = resolveBrowser();
@@ -229,6 +233,7 @@ export class BrowserCore {
         acceptDownloads: true,
       });
       await this.context.addInitScript(STEALTH_SCRIPT);
+      this.activePage = this.context.pages().at(-1) ?? null;
     } catch (err) {
       throw new Error(
         `Failed to launch real browser (${browserInfo.name}: ${browserInfo.executablePath}): ${err.message}. ` +
@@ -248,12 +253,14 @@ export class BrowserCore {
         this.browser = null;
         this.browserInfo = null;
         this.external = false;
+        this.activePage = null;
         return;
       }
       await this.context.close().catch(() => {});
       this.context = null;
       this.browser = null;
       this.browserInfo = null;
+      this.activePage = null;
     }
   }
 
@@ -275,6 +282,7 @@ export class BrowserCore {
   async navigate(url) {
     await this.start();
     const page = this.page ?? (await this.context.newPage());
+    this.activePage = page;
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     return { url: page.url(), title: await page.title().catch(() => '') };
   }
@@ -282,6 +290,7 @@ export class BrowserCore {
   async openNewPage(url = 'about:blank') {
     await this.start();
     const page = await this.context.newPage();
+    this.activePage = page;
     if (url && url !== 'about:blank') await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     return { url: page.url(), title: await page.title().catch(() => '') };
   }
@@ -289,7 +298,14 @@ export class BrowserCore {
   async listPages() {
     await this.start();
     const pages = this.context.pages();
-    return pages.map((p, i) => ({ index: i, url: p.url(), title: p.title ? null : null }));
+    return Promise.all(
+      pages.map(async (p, i) => ({
+        index: i,
+        url: p.url(),
+        title: await p.title().catch(() => ''),
+        active: p === this.page,
+      }))
+    );
   }
 
   async switchPage(index) {
@@ -297,6 +313,7 @@ export class BrowserCore {
     const pages = this.context.pages();
     const page = pages[Number(index)];
     if (!page) throw new Error(`No page at index ${index}; have ${pages.length} pages`);
+    this.activePage = page;
     await page.bringToFront().catch(() => {});
     return { url: page.url(), title: await page.title().catch(() => '') };
   }

@@ -136,6 +136,7 @@ ENV:
   BROWSER_AGENT_EXECUTABLE_PATH=/path/to/browser   Force a specific browser binary
   BROWSER_AGENT_HEADLESS=1   Run headless (default: visible real browser window)
   BROWSER_AGENT_IDLE_MS=0    Disable daemon idle auto-close
+  BROWSER_AGENT_STATE_DIR=/path/to/state   Override daemon state directory (testing/multiple instances)
 `;
 
 const COMMANDS = {

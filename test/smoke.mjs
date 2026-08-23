@@ -12,6 +12,10 @@ import { readDaemonInfo, daemonInfoPath } from '../src/server.mjs';
 // Run headless during smoke tests so no real browser window pops up.
 // Child CLI/MCP processes inherit this env.
 process.env.BROWSER_AGENT_HEADLESS = process.env.BROWSER_AGENT_HEADLESS ?? '1';
+const TEST_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-agent-state-'));
+const TEST_PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-agent-profile-'));
+process.env.BROWSER_AGENT_STATE_DIR = TEST_STATE_DIR;
+process.env.BROWSER_AGENT_PROFILE_DIR = TEST_PROFILE_DIR;
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CLI = path.join(ROOT, 'src', 'cli.mjs');
@@ -29,6 +33,7 @@ const TEST_HTML = Buffer.from(
 ).toString('base64');
 
 const TEST_URL = `data:text/html;base64,${TEST_HTML}`;
+const SECOND_URL = `data:text/html,${encodeURIComponent('<!DOCTYPE html><title>Second Tab</title><h1>Second</h1>')}`;
 
 let failures = 0;
 function check(name, cond, extra = '') {
@@ -127,7 +132,24 @@ async function main() {
   r = await runCli(['status']);
   check('status', r.code === 0 && r.out.includes('pageCount'), r.out.trim().slice(0, 120));
   r = await runCli(['pages']);
-  check('pages', r.code === 0 && r.out.includes('index'), r.out.trim().slice(0, 120));
+  let pages = [];
+  try { pages = JSON.parse(r.out); } catch {}
+  const testPage = pages.find((p) => p.url === TEST_URL);
+  check('pages include titles', r.code === 0 && testPage?.title === 'clicked' && testPage?.active === true, r.out.trim().slice(0, 240));
+
+  // Active-tab tracking: switching must affect all following commands, not only
+  // bring the selected window to the front.
+  r = await runCli(['open', SECOND_URL]);
+  check('open second tab', r.code === 0 && r.out.includes('Second Tab'), r.out.trim().slice(0, 160));
+  r = await runCli(['pages']);
+  try { pages = JSON.parse(r.out); } catch { pages = []; }
+  const originalIndex = pages.find((p) => p.url === TEST_URL)?.index;
+  const secondPage = pages.find((p) => p.title === 'Second Tab');
+  check('second tab is active', secondPage?.active === true, r.out.trim().slice(0, 240));
+  r = await runCli(['switch', String(originalIndex)]);
+  check('switch original tab', r.code === 0 && r.out.includes('clicked'), r.out.trim());
+  r = await runCli(['eval', 'window.__marker']);
+  check('commands use switched tab', r.code === 0 && r.out.trim() === 'ready', r.out.trim());
 
   // teardown
   r = await runCli(['close']);
@@ -145,6 +167,8 @@ async function main() {
   check('mcp browser_status call', !!toolCall?.result?.content?.[0]?.text?.includes('running') || !!toolCall?.result?.content?.[0]?.text, JSON.stringify(toolCall?.result?.content?.[0]?.text ?? toolCall?.error).slice(0, 150));
 
   console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`}`);
+  fs.rmSync(TEST_STATE_DIR, { recursive: true, force: true });
+  fs.rmSync(TEST_PROFILE_DIR, { recursive: true, force: true });
   process.exit(failures === 0 ? 0 : 1);
 }
 
