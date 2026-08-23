@@ -1,14 +1,31 @@
 {
   "name": "browser-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Self-hosted browser automation for AI agents: CLI + MCP + Skill. Filter-before-context, ARIA targeting, persistent session daemon.",
+  "description": "Self-hosted browser automation for AI agents: Pi extension + CLI + MCP + Skill. Filter-before-context, ARIA targeting, persistent sessions.",
+  "keywords": [
+    "pi-package",
+    "browser-automation",
+    "playwright",
+    "mcp",
+    "agent-skill"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/pi-browser-agent.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
   "bin": {
     "browser-agent": "src/cli.mjs"
   },
   "scripts": {
     "test": "node test/smoke.mjs",
+    "test:pi": "node test/pi-extension.mjs",
+    "test:all": "npm test && npm run test:pi",
     "cli": "node src/cli.mjs",
     "mcp": "node src/mcp-server.mjs",
     "server": "node src/server.mjs"
@@ -16,6 +33,19 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "playwright-core": "^1.62.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": { "optional": true },
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "typebox": { "optional": true }
+  },
+  "devDependencies": {
+    "jiti": "^2.6.1"
   },
   "engines": {
     "node": ">=18"

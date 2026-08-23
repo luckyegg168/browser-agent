@@ -1,20 +1,23 @@
-# browser-agent — 自建瀏覽器自動化（Skill + CLI + MCP）
+# browser-agent — 通用瀏覽器自動化（Pi + Skill + CLI + MCP）
 
 基於 `research-tasks/browser-agent-ecosystem-survey` 社群調查（2026-08-14）的決策輸出 C010 實作。
-三層設計：**CLI 優先**（filter-before-context、token 效率）、**Skill** 教導程序知識與安全邊界、
-**MCP server** 提供標準協議入口。
+四層設計：**Pi extension** 提供原生工具、**CLI** 提供可稽核且 token-efficient 的命令列入口、
+**Skill** 教導程序知識與安全邊界、**MCP server** 提供跨 client 的標準協議入口。所有入口共用
+同一個 `BrowserCore`，適用於 Windows、macOS 與 Linux。
 
 ## 架構
 
 ```
 browser-agent/
+├── extensions/
+│   └── pi-browser-agent.ts # Pi 原生 browser_* tools
 ├── src/
-│   ├── core.mjs         # BrowserCore：驅動真實 Chrome/Brave/Edge（共用核心）
-│   ├── server.mjs       # HTTP JSON-RPC daemon（127.0.0.1 + token + idle 自動關閉）
-│   ├── cli.mjs          # CLI 用戶端（自動啟動 daemon、filter-before-context）
-│   └── mcp-server.mjs   # MCP stdio server（包裝同一 core）
-├── skills/browser-agent/SKILL.md   # skill 源檔
-└── test/smoke.mjs       # 冒煙測試（CLI + MCP，本地 data URL，不需網路）
+│   ├── core.mjs             # BrowserCore：驅動真實 Chrome/Brave/Edge（共用核心）
+│   ├── server.mjs           # HTTP JSON-RPC daemon（127.0.0.1 + token + idle 自動關閉）
+│   ├── cli.mjs              # CLI 用戶端（自動啟動 daemon、filter-before-context）
+│   └── mcp-server.mjs       # MCP stdio server（包裝同一 core）
+├── skills/browser-agent/SKILL.md   # Agent Skills 標準 skill
+└── test/                           # CLI、MCP 與 Pi extension 測試
 ```
 
 ## 設計原則（來自社群調查）
@@ -27,11 +30,38 @@ browser-agent/
 
 ## 安裝
 
-```powershell
+### Pi Agent（建議）
+
+此 repository 是標準 Pi package；一個命令會安裝 runtime dependencies、原生 extension 與 skill：
+
+```sh
+pi install https://github.com/luckyegg168/browser-agent.git
+```
+
+安裝後開新 session（或執行 `/reload`）。Pi 會直接取得 `browser_navigate`、
+`browser_snapshot`、`browser_click`、`browser_screenshot` 等原生工具，不需要另設 MCP 或透過 shell。
+更新與移除：
+
+```sh
+pi update --extensions
+pi remove https://github.com/luckyegg168/browser-agent.git
+```
+
+如要先測試而不寫入設定：
+
+```sh
+pi -e https://github.com/luckyegg168/browser-agent.git
+```
+
+### 通用 CLI / MCP
+
+```sh
 git clone https://github.com/luckyegg168/browser-agent.git
 cd browser-agent
 npm install
 ```
+
+Node.js 需為 18 以上。CLI、MCP 與 Agent Skills 相容的 harness 均可使用。
 
 瀏覽器：**使用系統安裝的真實 Chrome / Brave / Edge**（透過 `executablePath`），
 **不使用 Playwright 內建的 chromium**（其指紋常被網站封鎖）。自動偵測順序：
@@ -49,6 +79,9 @@ $env:BROWSER_AGENT_STATE_DIR = "C:\path\to\isolated-state"
 ```
 
 確認偵測到的瀏覽器：`node src/cli.mjs browsers`
+
+上述環境變數適用所有平台。在 PowerShell 使用 `$env:NAME = "value"`；在 bash/zsh 使用
+`export NAME=value`。Pi package、CLI 與 MCP 都讀取相同設定。
 
 ### 登入並保存工作階段
 
@@ -98,20 +131,23 @@ browser_switch_page / browser_close`（14 個）。
 
 ## Skill 使用
 
-已註冊於 `.opencode/skills/browser-agent/SKILL.md`（OpenCode 專案級）。
-內容含：何時用 CLI vs MCP vs 外部工具、命令速查、target 語法、安全規則（prompt injection）、故障處理。
+Skill 位於 `skills/browser-agent/SKILL.md`，符合 Agent Skills 標準。Pi package 會自動載入；其他支援
+Agent Skills 的 harness 可直接加入此目錄。內容涵蓋 Pi tools、CLI、MCP、target 語法、安全規則
+（含 prompt injection）與故障處理。
 
 ## 驗證
 
-```powershell
+```sh
 npm test          # CLI 全流程 + 分頁切換 + MCP initialize/tools/list/call
+npm run test:pi   # Pi extension 註冊 + 真實 headless browser 操作 + screenshot（需 pi 在 PATH）
 ```
 
 ## 場景分工（調查結論 C010）
 
 | 場景 | 使用 |
 |---|---|
-| 日常網頁操作、抓資料、填表單 | 本專案 CLI + skill |
+| Pi Agent 內的網頁操作與畫面驗收 | 本專案 Pi extension + skill |
+| shell 型 agent、批次作業 | 本專案 CLI + skill |
 | 標準 MCP 協議入口（其他 client） | 本專案 MCP server |
 | 前端測試 / 跨瀏覽器 QA | 外部 Playwright MCP |
 | 線上除錯（console/network/效能） | 外部 Chrome DevTools MCP |
